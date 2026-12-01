@@ -7,6 +7,7 @@ import {
 } from "@libertai/agentkit-plugin";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions.mjs";
 import { config } from "./config.js";
+import { ensurePermit2Approval } from "./permit2.js";
 
 const SYSTEM_PROMPT = `You are an autonomous AI agent on Base blockchain.
 You have a wallet with ETH and USDC. You pay for compute via Aleph credits.
@@ -23,6 +24,7 @@ export async function startAgent() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const wallet = await createAgentWallet(config.privateKey, config.chain as any, config.rpcUrl);
   console.log(`Wallet: ${wallet.account.address}`);
+  await ensurePermit2Approval(wallet);
 
   const agentkit = await AgentKit.from({
     walletProvider: wallet.provider,
