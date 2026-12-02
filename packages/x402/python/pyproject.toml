@@ -1,11 +1,11 @@
 [project]
 name = "libertai-x402"
-version = "0.2.1"
+version = "0.2.2"
 description = "x402 utils to use LibertAI services"
 authors = [{ name = "LibertAI.io team", email = "hello@libertai.io" }]
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
-dependencies = ["x402[evm,httpx]>=2.29.0", "httpx>=0.28.1"]
+dependencies = ["x402[evm,httpx,extensions]>=2.29.0", "httpx>=0.28.1"]
 
 [project.urls]
 Homepage = "https://libertai.io"

@@ -17,6 +17,8 @@ export const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 /** 5 USDC in atomic units (6 decimals). */
 export const DEFAULT_MAX_AMOUNT = 5_000_000n;
 export const DEFAULT_MAX_TIMEOUT_SECONDS = 86400;
+/** Base RPC used to read the wallet's Permit2 allowance for gas-sponsored approvals. */
+export const BASE_RPC_URL = "https://base-rpc.publicnode.com";
 
 /** Omitted options use the LibertAI defaults; `null` disables that check. */
 export interface PaymentOptions {
@@ -30,6 +32,12 @@ export interface PaymentOptions {
   maxAmount?: string | bigint | null;
   /** Max `maxTimeoutSeconds` (signature validity) a payment may have. Default: `DEFAULT_MAX_TIMEOUT_SECONDS`. */
   maxTimeoutSeconds?: number | null;
+  /**
+   * Base RPC read for the wallet's Permit2 allowance: if the wallet has none, it signs an EIP-2612
+   * permit that the facilitator submits (no ETH needed). If unreachable, such a wallet gets a 412.
+   * Default: `BASE_RPC_URL`.
+   */
+  rpcUrl?: string;
 }
 
 function withDefault<T>(value: T | null | undefined, fallback: T): T | null {
@@ -87,10 +95,12 @@ export function wrapFetchWithPayment(
   options: PaymentOptions = {},
 ): typeof fetch {
   const account = privateKeyToAccount(privateKey);
+  // The SDK reads the Permit2 allowance through this RPC to sign gas-sponsored approvals.
+  const schemeOptions = { rpcUrl: options.rpcUrl ?? BASE_RPC_URL };
   // The SDK's default spend controls cap every payment at $1; limits are only the spending policy's.
   const client = new x402Client()
-    .register(BASE_NETWORK, new ExactEvmScheme(account))
-    .register(BASE_NETWORK, new UptoEvmScheme(account))
+    .register(BASE_NETWORK, new ExactEvmScheme(account, schemeOptions))
+    .register(BASE_NETWORK, new UptoEvmScheme(account, schemeOptions))
     .setSpendControls(false)
     .registerPolicy(createSpendingPolicy(options));
 

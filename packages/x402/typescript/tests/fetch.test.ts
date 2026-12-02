@@ -1,6 +1,7 @@
 import type { Hex } from "viem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  BASE_RPC_URL,
   BASE_USDC,
   DEFAULT_MAX_AMOUNT,
   DEFAULT_MAX_TIMEOUT_SECONDS,
@@ -49,11 +50,12 @@ function b64(value: unknown): string {
   return Buffer.from(JSON.stringify(value)).toString("base64");
 }
 
-function make402Response(accepts: unknown[]) {
+function make402Response(accepts: unknown[], extensions?: unknown) {
   const paymentRequired = {
     x402Version: 2,
     resource: { url: URL, description: "chat", mimeType: "application/json" },
     accepts,
+    ...(extensions ? { extensions } : {}),
   };
   return new Response(JSON.stringify({}), {
     status: 402,
@@ -248,6 +250,45 @@ describe("default limits", () => {
     expect(LIBERTAI_PAY_TO).toBe("0x48E5A3e497D0C092D5B0Ba22B5A86ADA94227DFa");
     expect(DEFAULT_MAX_AMOUNT).toBe(5_000_000n);
     expect(DEFAULT_MAX_TIMEOUT_SECONDS).toBe(86400);
+    expect(BASE_RPC_URL).toBe("https://base-rpc.publicnode.com");
+  });
+
+  it("signs a sponsored permit for a wallet without a Permit2 allowance", async () => {
+    const rpcUrl = "https://rpc.test/";
+    const fetchFn = wrapFetchWithPayment(TEST_PRIVATE_KEY, { rpcUrl });
+    const rpcCalls: string[] = [];
+    let paid: Request | undefined;
+    mockFetch.mockImplementation(
+      async (input: RequestInfo, init?: RequestInit) => {
+        const req = new Request(input, init);
+        if (req.url === rpcUrl) {
+          const { id, method } = await req.json();
+          rpcCalls.push(method);
+          // Every eth_call reads 0: no Permit2 allowance, permit nonce 0.
+          return new Response(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id,
+              result: `0x${"0".repeat(64)}`,
+            }),
+            { headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (req.headers.has("PAYMENT-SIGNATURE")) {
+          paid = req;
+          return make200Response();
+        }
+        return make402Response([UPTO_REQUIREMENTS], {
+          eip2612GasSponsoring: { info: { version: "1" } },
+        });
+      },
+    );
+
+    expect((await fetchFn(URL, chatInit())).status).toBe(200);
+    expect(rpcCalls).toContain("eth_call");
+    expect(decodePaymentSignature(paid!).extensions).toHaveProperty(
+      "eip2612GasSponsoring",
+    );
   });
 
   it("pays up to 5 USDC by default", async () => {

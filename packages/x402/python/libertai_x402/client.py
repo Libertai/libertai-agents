@@ -8,7 +8,7 @@ from eth_account import Account
 from x402 import x402Client
 from x402.client_base import PaymentPolicy, RequirementsView
 from x402.http.clients.httpx import PaymentError, x402AsyncTransport
-from x402.mechanisms.evm import EthAccountSigner
+from x402.mechanisms.evm import EthAccountSignerWithRPC
 from x402.mechanisms.evm.exact import ExactEvmClientScheme
 from x402.mechanisms.evm.upto import UptoEvmClientScheme
 
@@ -23,6 +23,8 @@ LIBERTAI_PAY_TO = "0x48E5A3e497D0C092D5B0Ba22B5A86ADA94227DFa"
 DEFAULT_MAX_AMOUNT = 5_000_000
 """5 USDC in atomic units (6 decimals)."""
 DEFAULT_MAX_TIMEOUT_SECONDS = 86400
+BASE_RPC_URL = "https://base-rpc.publicnode.com"
+"""Base RPC used to read the wallet's Permit2 allowance for gas-sponsored approvals."""
 
 
 class PaymentLimitError(PaymentError):
@@ -124,6 +126,7 @@ def create_payment_client(
     max_amount: int | None = DEFAULT_MAX_AMOUNT,
     max_timeout_seconds: int | None = DEFAULT_MAX_TIMEOUT_SECONDS,
     allowed_assets: Iterable[str] | None = (BASE_USDC,),
+    rpc_url: str = BASE_RPC_URL,
     transport: httpx.AsyncBaseTransport | None = None,
     **kwargs: Any,
 ) -> httpx.AsyncClient:
@@ -132,8 +135,11 @@ def create_payment_client(
     Only 402s from ``allowed_origins`` are paid, and signed payments are only sent there. Passing ``None``
     for a limit disables it. Raises ``PaymentLimitError`` instead of signing or sending a payment outside
     the limits.
+
+    ``rpc_url`` is read for the wallet's Permit2 allowance: if the wallet has none, it signs an EIP-2612 permit
+    that the facilitator submits (no ETH needed). If unreachable, such a wallet gets a 412.
     """
-    signer = EthAccountSigner(Account.from_key(private_key))
+    signer = EthAccountSignerWithRPC(Account.from_key(private_key), rpc_url)
     client = x402Client()
     client.register(BASE_NETWORK, ExactEvmClientScheme(signer))
     client.register(BASE_NETWORK, UptoEvmClientScheme(signer))
