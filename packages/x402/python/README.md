@@ -92,6 +92,10 @@ client = create_payment_client(
 
 If a payment falls outside the limits, nothing is signed or sent and `libertai_x402.PaymentLimitError` is raised. Requests that are not answered with `402` work for any origin. A redirect in answer to a paid request is returned as-is, never followed, so a payment is never repeated or forwarded elsewhere.
 
+## Wallets without a Permit2 approval
+
+`upto` payments (chat) use Permit2. A wallet that has not approved Permit2 for USDC signs a gasless EIP-2612 permit into its payment, and the facilitator submits it: the wallet only needs USDC, no ETH. The client reads the current allowance from `rpc_url` (default `BASE_RPC_URL`, `https://base-rpc.publicnode.com`); if that RPC is unreachable, such a wallet gets a `412 permit2_allowance_required`.
+
 ## How it works
 
 1. Makes the request normally

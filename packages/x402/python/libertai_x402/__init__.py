@@ -2,6 +2,7 @@ from x402.schemas import PaymentRequirements
 
 from libertai_x402.client import (
     BASE_NETWORK,
+    BASE_RPC_URL,
     BASE_USDC,
     DEFAULT_MAX_AMOUNT,
     DEFAULT_MAX_TIMEOUT_SECONDS,
@@ -14,6 +15,7 @@ from libertai_x402.client import (
 
 __all__ = [
     "BASE_NETWORK",
+    "BASE_RPC_URL",
     "BASE_USDC",
     "DEFAULT_MAX_AMOUNT",
     "DEFAULT_MAX_TIMEOUT_SECONDS",

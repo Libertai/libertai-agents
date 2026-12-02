@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from libertai_x402 import (
+    BASE_RPC_URL,
     BASE_USDC,
     DEFAULT_MAX_AMOUNT,
     DEFAULT_MAX_TIMEOUT_SECONDS,
@@ -53,7 +54,9 @@ def _b64(value: Any) -> str:
     return base64.b64encode(json.dumps(value).encode()).decode()
 
 
-def _payment_required(accepts: list[dict[str, Any]]) -> httpx.Response:
+def _payment_required(
+    accepts: list[dict[str, Any]], extensions: dict[str, Any] | None = None
+) -> httpx.Response:
     header = _b64(
         {
             "x402Version": 2,
@@ -63,6 +66,7 @@ def _payment_required(accepts: list[dict[str, Any]]) -> httpx.Response:
                 "mimeType": "application/json",
             },
             "accepts": accepts,
+            **({"extensions": extensions} if extensions else {}),
         }
     )
     return httpx.Response(402, headers={"PAYMENT-REQUIRED": header}, json={})
@@ -178,6 +182,38 @@ def test_default_constants() -> None:
     assert LIBERTAI_PAY_TO == "0x48E5A3e497D0C092D5B0Ba22B5A86ADA94227DFa"
     assert DEFAULT_MAX_AMOUNT == 5_000_000
     assert DEFAULT_MAX_TIMEOUT_SECONDS == 86400
+    assert BASE_RPC_URL == "https://base-rpc.publicnode.com"
+
+
+async def test_signs_sponsored_permit_without_allowance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from x402.mechanisms.evm import EthAccountSignerWithRPC
+
+    rpc_urls: list[str] = []
+
+    def read_contract(self: Any, *_args: Any) -> int:
+        rpc_urls.append(self._w3.provider.endpoint_uri)
+        return 0  # no Permit2 allowance, permit nonce 0
+
+    monkeypatch.setattr(EthAccountSignerWithRPC, "read_contract", read_contract)
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if "payment-signature" in request.headers:
+            return httpx.Response(200, json={"ok": True})
+        return _payment_required(
+            [UPTO], {"eip2612GasSponsoring": {"info": {"version": "1"}}}
+        )
+
+    async with create_payment_client(
+        PRIVATE_KEY, rpc_url="https://rpc.test", transport=httpx.MockTransport(handler)
+    ) as client:
+        assert (await client.post(URL, json={})).status_code == 200
+    payment = json.loads(base64.b64decode(seen[1].headers["payment-signature"]))
+    assert "eip2612GasSponsoring" in payment["extensions"]
+    assert rpc_urls and set(rpc_urls) == {"https://rpc.test"}
 
 
 async def test_pays_up_to_5_usdc_by_default() -> None:
